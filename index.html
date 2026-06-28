@@ -1,0 +1,1615 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Automob | Find Nearest Roadside Garage</title>
+
+    <!-- Fonts: Outfit -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Leaflet JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Dexie DB -->
+    <script src="https://unpkg.com/dexie/dist/dexie.js"></script>
+
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- AOS Animations -->
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+
+    <!-- Tailwind Config -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Outfit', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: '#00a4b4', // Signature cyan/teal
+                        accent: '#065f46',  // Forest Green accent border
+                        darkSlate: '#4f5e6d',
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'ping-slow': 'ping 2s cubic-bezier(0, 0, 0.2, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #596a7a;
+            /* Muted slate blue background */
+            color: #f8fafc;
+            /* Light slate text */
+            min-height: 100vh;
+        }
+
+        .glass {
+            background: rgba(224, 242, 254, 0.88) !important;
+            /* Translucent light blue background */
+            backdrop-filter: blur(12px) !important;
+            -webkit-backdrop-filter: blur(12px) !important;
+            border: 1px solid rgba(6, 95, 70, 0.22) !important;
+            /* Thin, highly transparent dark green border */
+            border-radius: 12px !important;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.12) !important;
+        }
+
+        .input-glass {
+            background: rgba(224, 242, 254, 0.75) !important;
+            /* Translucent light blue background for inputs */
+            backdrop-filter: blur(4px) !important;
+            -webkit-backdrop-filter: blur(4px) !important;
+            border: 1px solid rgba(6, 95, 70, 0.35) !important;
+            /* Soft dark green border */
+            color: #111827 !important;
+            transition: all 0.2s ease !important;
+        }
+
+        .input-glass:focus {
+            border-color: rgba(4, 120, 87, 0.7) !important;
+            box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.15) !important;
+            outline: none !important;
+        }
+
+        .glass-driver {
+            background: rgba(224, 242, 254, 0.88) !important;
+            backdrop-filter: blur(12px) !important;
+            -webkit-backdrop-filter: blur(12px) !important;
+            border: 1px solid rgba(2, 132, 199, 0.22) !important; /* Thin, highly transparent blue border */
+            border-radius: 12px !important;
+            box-shadow: 0 8px 32px 0 rgba(2, 132, 199, 0.12) !important;
+        }
+
+        .input-glass-driver {
+            background: rgba(224, 242, 254, 0.75) !important;
+            backdrop-filter: blur(4px) !important;
+            -webkit-backdrop-filter: blur(4px) !important;
+            border: 1px solid rgba(2, 132, 199, 0.35) !important;
+            color: #111827 !important;
+            transition: all 0.2s ease !important;
+        }
+
+        .input-glass-driver:focus {
+            border-color: rgba(3, 105, 161, 0.7) !important;
+            box-shadow: 0 0 0 3px rgba(3, 105, 161, 0.15) !important;
+            outline: none !important;
+        }
+
+        #map {
+            height: 600px;
+            width: 100%;
+            z-index: 10;
+            background: #eaeaea;
+        }
+
+        .leaflet-container {
+            background-color: #eaeaea !important;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        /* Map Custom Popup Styling */
+        .leaflet-popup-content-wrapper {
+            background: #e0f2fe !important;
+            color: #111827 !important;
+            border: 2px solid #065f46 !important;
+            border-radius: 8px !important;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15) !important;
+        }
+
+        .leaflet-popup-tip {
+            background: #e0f2fe !important;
+            border: 2px solid #065f46 !important;
+        }
+
+        .leaflet-popup-content b {
+            color: #065f46 !important;
+            font-size: 1.1rem !important;
+        }
+
+        /* Custom Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.05);
+            border-radius: 4px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(0, 164, 180, 0.5);
+            border-radius: 4px;
+        }
+
+        /* Custom Blue Filter for Host Map & Discovery Map */
+        .blue-map-tiles {
+            filter: sepia(100%) hue-rotate(185deg) saturate(300%) brightness(0.9) contrast(1.1) !important;
+        }
+
+        #body-bg-map {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: -10;
+            opacity: 0.18;
+            pointer-events: none;
+            background-image: url('Gemini_Generated_Image_ax2802ax2802ax28.png');
+            background-size: cover;
+            background-position: center;
+        }
+
+        /* SOS pulses */
+        .sos-btn-pulse {
+            animation: sosPulse 1.8s infinite;
+        }
+
+        @keyframes sosPulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7), 0 0 0 0 rgba(220, 38, 38, 0.4);
+            }
+            70% {
+                box-shadow: 0 0 0 15px rgba(220, 38, 38, 0), 0 0 0 30px rgba(220, 38, 38, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(220, 38, 38, 0), 0 0 0 0 rgba(220, 38, 38, 0);
+            }
+        }
+
+        .marker-pulse-blue {
+            width: 18px;
+            height: 18px;
+            background-color: #3b82f6;
+            border: 2px solid #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 12px #3b82f6;
+            position: relative;
+        }
+
+        .marker-pulse-blue::after {
+            content: '';
+            position: absolute;
+            width: 36px;
+            height: 36px;
+            left: -11px;
+            top: -11px;
+            border: 2px solid #3b82f6;
+            border-radius: 50%;
+            animation: ripPulse 2s infinite ease-out;
+            opacity: 0;
+        }
+
+        @keyframes ripPulse {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { opacity: 0.6; }
+            100% { transform: scale(1.3); opacity: 0; }
+        }
+    </style>
+</head>
+
+<body class="antialiased overflow-x-hidden selection:bg-primary selection:text-white">
+    <!-- Background forest road map overlay -->
+    <div id="body-bg-map"></div>
+
+    <!-- Navigation -->
+    <nav class="fixed w-full top-0 z-50 bg-transparent border-b border-transparent transition-all duration-300"
+        id="navbar">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-20">
+                <div class="flex items-center gap-3">
+                    <div
+                        class="w-12 h-12 bg-white/5 backdrop-blur-sm border border-white/15 rounded-xl flex items-center justify-center text-primary text-xl shadow-sm transition-all overflow-hidden"
+                        id="logo-box">
+                        <img src="pic/Black and Orange Simple Car Repair Shop Logo (1).png" alt="Automob Logo" class="w-full h-full object-cover">
+                    </div>
+                    <div>
+                        <span class="font-extrabold text-2xl tracking-tight text-white transition-all" id="logo-text">Auto<span
+                                class="text-primary font-light">mob</span></span>
+                        <p class="text-[0.65rem] text-white/70 uppercase tracking-[0.2em] -mt-1 font-bold transition-all" id="logo-sub">Roadside Network</p>
+                    </div>
+                </div>
+                
+                <!-- Navbar Links -->
+                <div class="hidden md:flex items-center space-x-1 bg-white/5 backdrop-blur-md p-1.5 rounded-full border border-white/10 shadow-lg" id="nav-links">
+                    <a href="#hero-section"
+                        class="px-4 py-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-all text-xs font-extrabold uppercase tracking-wider">Home</a>
+                    <a href="#sos-section"
+                        class="px-4 py-2 rounded-full text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-all text-xs font-extrabold uppercase tracking-wider">SOS Help</a>
+                    <a href="#register-section"
+                        class="px-4 py-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-all text-xs font-extrabold uppercase tracking-wider">Register</a>
+                    <a href="#discover-section"
+                        class="px-4 py-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-all text-xs font-extrabold uppercase tracking-wider">Find Garage</a>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <!-- Nodes Count Badge -->
+                    <div class="bg-white/5 backdrop-blur-md px-5 py-2.5 rounded-full flex items-center gap-3 border border-white/10 shadow-lg transition-all" id="node-box">
+                        <span class="relative flex h-2.5 w-2.5">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                        </span>
+                        <span id="garageCount" class="text-xs font-bold text-white">0 Garages</span>
+                    </div>
+
+                    <!-- Active User Banner -->
+                    <div id="userBanner" class="hidden bg-white/10 border border-white/15 backdrop-blur-md px-4 py-2 rounded-full text-xs font-bold text-white items-center gap-2">
+                        <i class="fa-solid fa-user text-primary"></i>
+                        <span id="activeUserName">Guest</span>
+                        <button onclick="logout()" class="text-red-400 hover:text-red-300 ml-2"><i class="fas fa-sign-out-alt"></i></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <div id="hero-section" class="relative w-full h-screen overflow-hidden flex items-center justify-center">
+        <!-- Background Forest Image Overlay -->
+        <div class="absolute inset-0 bg-cover bg-center z-0" style="background-image: url('Gemini_Generated_Image_ax2802ax2802ax28.png');"></div>
+        <div class="absolute inset-0 bg-slate-900/75 z-10"></div>
+
+        <!-- Sleek Badges for visual styling -->
+        <div class="absolute top-24 left-6 z-30 bg-slate-950/65 backdrop-blur-md px-3.5 py-1.5 rounded-xl border border-white/10 text-white text-[10px] font-extrabold uppercase tracking-widest flex items-center gap-1.5 shadow-md">
+            <i class="fa-solid fa-compass text-emerald-400"></i> Sri Lanka Road Network
+        </div>
+        <div class="absolute top-24 right-6 z-30 bg-red-600/90 text-white backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/20 text-[10px] font-extrabold uppercase tracking-widest shadow-lg flex items-center gap-1.5">
+            <span class="relative flex h-2 w-2">
+                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+            </span>
+            Emergency Responders Live
+        </div>
+
+        <!-- Content -->
+        <div class="relative z-20 text-center max-w-4xl mx-auto px-4 flex flex-col items-center justify-center h-full" data-aos="zoom-in" data-aos-duration="1000">
+            <span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/20 text-primary text-xs font-extrabold uppercase tracking-widest mb-6 border border-primary/30">
+                <i class="fa-solid fa-map-location-dot animate-pulse"></i> Automated Garage Locator
+            </span>
+            
+            <h1 class="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold text-white mb-6 tracking-tight leading-none drop-shadow-md">
+                Stranded on the Road? <br>
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-primary to-emerald-400">Find Garages Instantly</span>
+            </h1>
+            
+            <p class="text-slate-200 text-lg sm:text-xl md:text-2xl font-medium leading-relaxed mb-10 max-w-3xl drop-shadow-sm">
+                Whether you break down in the deep jungle or on a remote highway, locate the nearest mechanical workshops, request towing, and communicate in real-time.
+            </p>
+            
+            <div class="flex flex-col sm:flex-row gap-5 justify-center w-full sm:w-auto">
+                <a href="#sos-section"
+                    class="px-10 py-5 bg-red-600 hover:bg-red-700 text-white font-extrabold rounded-xl hover:shadow-2xl hover:shadow-red-600/30 transition-all transform hover:-translate-y-0.5 flex items-center justify-center gap-3 uppercase tracking-wider text-sm sos-btn-pulse">
+                    <i class="fas fa-triangle-exclamation"></i> Emergency SOS
+                </a>
+                <a href="#discover-section"
+                    class="px-10 py-5 bg-white/10 backdrop-blur-md text-white border border-white/20 font-extrabold rounded-xl hover:bg-white/20 transition-all transform hover:-translate-y-0.5 flex items-center justify-center gap-3 uppercase tracking-wider text-sm">
+                    <i class="fas fa-search text-emerald-400"></i> Find Near Garages
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-16">
+
+        <!-- SOS Emergency Panel Section -->
+        <section id="sos-section" class="scroll-mt-24">
+            <div class="glass p-8 relative overflow-hidden flex flex-col md:flex-row gap-8 items-center" data-aos="fade-up">
+                <div class="w-full md:w-1/2 space-y-6">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/20 text-red-600 border border-red-500/30 text-xs font-bold uppercase tracking-wider">
+                        <i class="fas fa-circle-radiation animate-ping"></i> Critical Alert Panel
+                    </div>
+                    <h2 class="text-3xl font-black text-slate-900 leading-tight">
+                        Need Immediate <span class="text-red-600">Roadside Rescue?</span>
+                    </h2>
+                    <p class="text-slate-700 text-sm leading-relaxed font-medium">
+                        If you are stranded in a remote spot or forest, do not panic. Turn on your vehicle hazards, share your GPS location instantly to our dispatcher coordinates, or call our emergency hotline directly.
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-4">
+                        <a href="tel:1990" class="px-6 py-4 bg-red-600 hover:bg-red-700 text-white font-extrabold rounded-xl transition-all text-center flex items-center justify-center gap-2 shadow-lg shadow-red-600/20 uppercase tracking-widest text-xs flex-1">
+                            <i class="fas fa-phone-volume"></i> Call Hotline (1990)
+                        </a>
+                        <button onclick="shareSOSLocation()" class="px-6 py-4 bg-slate-900 hover:bg-slate-800 text-white font-extrabold rounded-xl transition-all flex items-center justify-center gap-2 uppercase tracking-widest text-xs flex-1">
+                            <i class="fas fa-location-arrow"></i> Share GPS Location
+                        </button>
+                    </div>
+                    <!-- GPS Display -->
+                    <div id="sosGpsBox" class="hidden p-4 rounded-xl border-2 border-red-500 bg-red-100/60 text-red-900 font-bold text-xs flex items-center gap-3">
+                        <div class="w-3 h-3 bg-red-600 rounded-full animate-ping shrink-0"></div>
+                        <div>
+                            <p class="uppercase text-[9px] tracking-wider mb-0.5">Coordinates Dispatched Successfully</p>
+                            <p class="font-mono text-sm" id="sosCoordsText">Latitude: 0.000000, Longitude: 0.000000</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="w-full md:w-1/2">
+                    <div class="p-6 bg-slate-950/90 rounded-2xl border-2 border-red-600/50 shadow-xl space-y-4">
+                        <h4 class="text-sm font-extrabold text-red-500 uppercase tracking-widest"><i class="fas fa-shield-halved mr-1.5"></i> Stranded Survival Protocol</h4>
+                        <ul class="text-xs text-slate-300 space-y-3">
+                            <li class="flex items-start gap-2.5"><i class="fas fa-check text-emerald-400 mt-0.5"></i> <span><b>Turn on Hazard Indicators</b>: Signals alerts to other drivers and helps search parties spot you.</span></li>
+                            <li class="flex items-start gap-2.5"><i class="fas fa-check text-emerald-400 mt-0.5"></i> <span><b>Stay by Your Vehicle</b>: Your car provides shelter and is easier for search sweeps to identify than a single walking passenger.</span></li>
+                            <li class="flex items-start gap-2.5"><i class="fas fa-check text-emerald-400 mt-0.5"></i> <span><b>Check Mobile Signal</b>: If signal is weak, hold location share; coordinates will try sending automatically when signal fluctuates.</span></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Dual Registration Section -->
+        <section id="register-section" class="scroll-mt-24 space-y-16">
+            
+            <!-- SECTION 1: Garage Partner Portal -->
+            <div id="garage-register-portal" class="space-y-6 animate-fade-in" data-aos="fade-up">
+                <div class="flex items-center gap-3 border-b-2 border-emerald-600 pb-3">
+                    <div class="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center text-emerald-600 text-lg shadow-sm">
+                        <i class="fas fa-screwdriver-wrench"></i>
+                    </div>
+                    <h2 class="text-2xl font-black text-white">Garage & Mechanic Partner Portal</h2>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <!-- Left: Step-by-Step Guideline for Garages -->
+                    <div class="lg:col-span-4 flex flex-col justify-between">
+                        <div class="glass p-6 h-full flex flex-col gap-6 text-slate-800">
+                            <h4 class="text-base font-extrabold text-emerald-800 uppercase tracking-wider flex items-center gap-2 border-b border-gray-200 pb-2">
+                                <i class="fa-solid fa-route"></i> Garage Setup Guide
+                            </h4>
+                            <div class="flex flex-col gap-5 text-xs font-semibold">
+                                <div class="flex gap-3.5 items-start">
+                                    <span class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-[10px] shrink-0 shadow-sm">1</span>
+                                    <div>
+                                        <h5 class="font-extrabold text-emerald-950">Workshop Details</h5>
+                                        <p class="text-slate-600 mt-1 leading-relaxed">Enter your garage business name, owner details, and emergency dispatch phone line.</p>
+                                    </div>
+                                </div>
+                                <div class="flex gap-3.5 items-start">
+                                    <span class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-[10px] shrink-0 shadow-sm">2</span>
+                                    <div>
+                                        <h5 class="font-extrabold text-emerald-950">Services & Rates</h5>
+                                        <p class="text-slate-600 mt-1 leading-relaxed">Select specialized capabilities (Tires, Towing, Mechanical Repairs) and set your hourly/base rate in LKR.</p>
+                                    </div>
+                                </div>
+                                <div class="flex gap-3.5 items-start">
+                                    <span class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-[10px] shrink-0 shadow-sm">3</span>
+                                    <div>
+                                        <h5 class="font-extrabold text-emerald-950">GPS Coordinates Picker</h5>
+                                        <p class="text-slate-600 mt-1 leading-relaxed">Click directly on the interactive map inside the form to pin your workshop's exact location coordinates.</p>
+                                    </div>
+                                </div>
+                                <div class="flex gap-3.5 items-start">
+                                    <span class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-[10px] shrink-0 shadow-sm">4</span>
+                                    <div>
+                                        <h5 class="font-extrabold text-emerald-950">Submit & Go Live</h5>
+                                        <p class="text-slate-600 mt-1 leading-relaxed">Click submit to publish your workshop. Stranded drivers will now locate and track you on the discovery map.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Garage Form -->
+                    <div class="lg:col-span-8">
+                        <div class="glass p-6">
+                            <h3 class="text-lg font-bold mb-4 flex items-center gap-3 text-slate-900 border-b border-gray-200 pb-3">
+                                <div class="bg-emerald-100 p-2 rounded-lg text-emerald-600">
+                                    <i class="fas fa-file-invoice"></i>
+                                </div>
+                                Partner Registration Form
+                            </h3>
+                            
+                            <form id="garageForm" class="space-y-4">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Workshop Name</label>
+                                        <input type="text" id="garName" required class="w-full input-glass rounded-xl px-4 py-2.5 text-xs font-semibold" placeholder="E.g. Colombo Speed Auto">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Owner Name</label>
+                                        <input type="text" id="garOwner" required class="w-full input-glass rounded-xl px-4 py-2.5 text-xs font-semibold" placeholder="E.g. Saman Kumara">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Emergency Dispatch Phone</label>
+                                        <input type="tel" id="garPhone" required class="w-full input-glass rounded-xl px-4 py-2.5 text-xs font-semibold font-mono" placeholder="E.g. 0112345678">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Base Service Rate (LKR)</label>
+                                        <div class="relative">
+                                            <input type="number" id="garRate" required class="w-full input-glass rounded-xl px-4 py-2.5 pl-10 text-xs font-semibold font-mono" placeholder="E.g. 1500" min="100">
+                                            <span class="absolute left-4 top-3 text-slate-700 font-bold text-xs">Rs.</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Specialties Offered</label>
+                                        <div class="flex flex-wrap gap-2 pt-1">
+                                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-800 font-bold cursor-pointer">
+                                                <input type="checkbox" id="specTires" checked class="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"> Tires
+                                            </label>
+                                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-800 font-bold cursor-pointer">
+                                                <input type="checkbox" id="specTowing" checked class="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"> Towing
+                                            </label>
+                                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-800 font-bold cursor-pointer">
+                                                <input type="checkbox" id="specEngine" checked class="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"> Repairs
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Logon Password</label>
+                                        <input type="password" id="garPassword" required class="w-full input-glass rounded-xl px-4 py-2.5 text-xs font-semibold" placeholder="Minimum 6 characters">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Workshop Location Coordinates (Pin on Map below)</label>
+                                    <div id="host-map" class="w-full h-44 rounded-xl border-2 border-[#065f46] mb-2 z-10 relative"></div>
+                                    <div class="relative">
+                                        <input type="text" id="coords" readonly required class="w-full input-glass rounded-xl px-4 py-2.5 pl-10 bg-[#e0f2fe]/60 cursor-not-allowed text-slate-800 font-mono text-xs" placeholder="Click coordinates picker map above...">
+                                        <i class="fas fa-map-marker-alt absolute left-4 top-3 text-emerald-600"></i>
+                                    </div>
+                                </div>
+                                <button type="submit" class="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl transition-all uppercase tracking-widest text-xs shadow-lg shadow-emerald-700/20">
+                                    Submit Partner Registration
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 2: Customer/Driver Portal (Below Garage) -->
+            <div id="customer-register-portal" class="space-y-6 animate-fade-in" data-aos="fade-up">
+                <div class="flex items-center gap-3 border-b-2 border-sky-700 pb-3">
+                    <div class="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 text-lg shadow-sm">
+                        <i class="fas fa-user-plus"></i>
+                    </div>
+                    <h2 class="text-2xl font-black text-white">Customer & Driver Portal</h2>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <!-- Left: Step-by-Step Guideline for Drivers -->
+                    <div class="lg:col-span-4 flex flex-col justify-between">
+                        <div class="glass-driver p-6 h-full flex flex-col gap-6 text-slate-800">
+                            <h4 class="text-base font-extrabold text-blue-800 uppercase tracking-wider flex items-center gap-2 border-b border-gray-200 pb-2">
+                                <i class="fa-solid fa-route"></i> Driver Setup Guide
+                            </h4>
+                            <div class="flex flex-col gap-5 text-xs font-semibold">
+                                <div class="flex gap-3.5 items-start">
+                                    <span class="w-6 h-6 rounded-full bg-sky-700 text-white flex items-center justify-center font-bold text-[10px] shrink-0 shadow-sm">1</span>
+                                    <div>
+                                        <h5 class="font-extrabold text-blue-950">Contact Profile</h5>
+                                        <p class="text-slate-600 mt-1 leading-relaxed">Provide your full name, primary phone number, and email address so garages can reach you instantly.</p>
+                                    </div>
+                                </div>
+                                <div class="flex gap-3.5 items-start">
+                                    <span class="w-6 h-6 rounded-full bg-sky-700 text-white flex items-center justify-center font-bold text-[10px] shrink-0 shadow-sm">2</span>
+                                    <div>
+                                        <h5 class="font-extrabold text-blue-950">Vehicle Particulars</h5>
+                                        <p class="text-slate-600 mt-1 leading-relaxed">Specify your car/motorcycle model and vehicle license plate number to help mechanics identify you easily.</p>
+                                    </div>
+                                </div>
+                                <div class="flex gap-3.5 items-start">
+                                    <span class="w-6 h-6 rounded-full bg-sky-700 text-white flex items-center justify-center font-bold text-[10px] shrink-0 shadow-sm">3</span>
+                                    <div>
+                                        <h5 class="font-extrabold text-blue-950">Secure Password</h5>
+                                        <p class="text-slate-600 mt-1 leading-relaxed">Set a secure account password so you can log in during emergency roadside breakdowns.</p>
+                                    </div>
+                                </div>
+                                <div class="flex gap-3.5 items-start">
+                                    <span class="w-6 h-6 rounded-full bg-sky-700 text-white flex items-center justify-center font-bold text-[10px] shrink-0 shadow-sm">4</span>
+                                    <div>
+                                        <h5 class="font-extrabold text-blue-950">Access Assistance Grid</h5>
+                                        <p class="text-slate-600 mt-1 leading-relaxed">Click register to save your profile. You can now calculate upfront rates, dispatch tow trucks, and message mechanics.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Driver Form -->
+                    <div class="lg:col-span-8">
+                        <div class="glass-driver p-6">
+                            <h3 class="text-lg font-bold mb-4 flex items-center gap-3 text-slate-900 border-b border-gray-200 pb-3">
+                                <div class="bg-blue-100 p-2 rounded-lg text-blue-600">
+                                    <i class="fas fa-file-signature"></i>
+                                </div>
+                                Customer Registration Form
+                            </h3>
+                            
+                            <form id="driverForm" class="space-y-4">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Full Name</label>
+                                    <input type="text" id="drvName" required class="w-full input-glass-driver rounded-xl px-4 py-2.5 text-xs font-semibold" placeholder="E.g. Johnathan Perera">
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Phone Number</label>
+                                        <input type="tel" id="drvPhone" required class="w-full input-glass-driver rounded-xl px-4 py-2.5 text-xs font-semibold font-mono" placeholder="E.g. 0771234567">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Email Address</label>
+                                        <input type="email" id="drvEmail" required class="w-full input-glass-driver rounded-xl px-4 py-2.5 text-xs font-semibold" placeholder="john@example.com">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Vehicle Type / Model</label>
+                                        <input type="text" id="drvVehicle" class="w-full input-glass-driver rounded-xl px-4 py-2.5 text-xs font-semibold" placeholder="E.g. Toyota Aqua">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">License Plate</label>
+                                        <input type="text" id="drvPlate" class="w-full input-glass-driver rounded-xl px-4 py-2.5 text-xs font-semibold font-mono" placeholder="E.g. WP CAA-1234">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Account Password</label>
+                                    <input type="password" id="drvPassword" required class="w-full input-glass-driver rounded-xl px-4 py-2.5 text-xs font-semibold" placeholder="Minimum 6 characters">
+                                </div>
+                                <button type="submit" class="w-full py-3 bg-sky-700 hover:bg-sky-800 text-white font-bold rounded-xl transition-all uppercase tracking-widest text-xs mt-2 shadow-lg shadow-sky-700/20">
+                                    Register Driver Account
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Garages Network Registry Table -->
+        <section class="scroll-mt-24">
+            <div class="glass overflow-hidden" data-aos="fade-up">
+                <div class="p-5 border-b-2 border-[#065f46] flex justify-between items-center bg-[#e0f2fe]">
+                    <h3 class="font-extrabold text-slate-900 flex items-center gap-2 text-lg">
+                        <i class="fa-solid fa-folder-open text-emerald-700"></i> Active Garage Registry
+                    </h3>
+                    <button onclick="clearRegistryDB()" class="text-xs px-4 py-2 rounded-lg bg-[#e0f2fe] border-2 border-emerald-700 hover:bg-[#d0eafc] text-slate-700 font-bold transition-all flex items-center gap-2 shadow-sm">
+                        <i class="fas fa-eraser"></i> Clear Registry
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto custom-scrollbar max-h-72">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-[#d0eafc] text-[11px] uppercase tracking-widest text-slate-700 sticky top-0 border-b-2 border-[#065f46] shadow-sm z-10 font-bold">
+                            <tr>
+                                <th class="p-4">Garage / Workshop Details</th>
+                                <th class="p-4">Service Capabilities</th>
+                                <th class="p-4">Hourly / Base Rate</th>
+                                <th class="p-4">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="garageTableBody" class="text-sm divide-y divide-[#065f46]/20">
+                            <!-- Dynamic Content -->
+                        </tbody>
+                    </table>
+
+                    <!-- Empty State -->
+                    <div id="emptyState" class="hidden flex-col items-center justify-center p-12 text-slate-500">
+                        <i class="fas fa-charging-station text-5xl mb-4 text-emerald-700"></i>
+                        <p class="text-sm font-semibold text-slate-700">No garages registered yet.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Discover Section: Find Garage & Booking Tracker -->
+        <section id="discover-section" class="scroll-mt-24">
+            <div class="flex items-center gap-4 mb-6 pt-6 border-t border-[#065f46]/30">
+                <div class="w-10 h-10 bg-[#e0f2fe] border-2 border-[#065f46] rounded-full flex items-center justify-center text-emerald-800 shadow-sm">
+                    <i class="fas fa-map-location-dot"></i>
+                </div>
+                <h2 class="text-2xl font-extrabold text-white">Find Nearby Help (Colombo & Surroundings)</h2>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Request panel -->
+                <div class="lg:col-span-5 flex flex-col gap-6">
+                    <div class="glass p-6 relative overflow-hidden" id="booking-panel">
+                        <h2 class="text-xl font-bold mb-4 flex items-center gap-3 text-slate-900 border-b border-gray-200 pb-3">
+                            <div class="bg-primary/10 p-2 rounded-lg text-primary">
+                                <i class="fas fa-truck-pickup"></i>
+                            </div>
+                            Request Assistance
+                        </h2>
+                        
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Select Vehicle Issue</label>
+                                <select id="vehicleIssue" onchange="calculateUpfrontCharge()" class="w-full bg-[#e0f2fe] border-2 border-[#065f46] focus:border-emerald-800 focus:ring-emerald-100 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800">
+                                    <option value="engine_overheat" data-multiplier="1.5">Engine Overheat / Breakdown</option>
+                                    <option value="flat_tire" data-multiplier="1.0">Flat Tire Replacement</option>
+                                    <option value="dead_battery" data-multiplier="1.1">Dead Battery Jumpstart</option>
+                                    <option value="towing_service" data-multiplier="2.0">Full Towing Recovery</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Select Garage Workshop</label>
+                                <select id="assignedGarage" onchange="calculateUpfrontCharge()" class="w-full bg-[#e0f2fe] border-2 border-[#065f46] focus:border-emerald-800 focus:ring-emerald-100 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800">
+                                    <!-- Dynamic -->
+                                </select>
+                            </div>
+
+                            <!-- Cost Breakdown Card -->
+                            <div id="costCard" class="p-4 rounded-xl border-2 border-[#065f46] bg-sky-100/70 space-y-2">
+                                <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                    <i class="fas fa-file-invoice-dollar text-emerald-700"></i> Upfront Cost Estimate
+                                </h4>
+                                <div class="flex justify-between text-xs font-semibold text-slate-600">
+                                    <span>Base Rate:</span>
+                                    <span class="text-slate-800 font-mono" id="costBase">Rs. 0.00</span>
+                                </div>
+                                <div class="flex justify-between text-xs font-semibold text-slate-600">
+                                    <span>Issue Fee:</span>
+                                    <span class="text-slate-800 font-mono" id="costIssue">Rs. 0.00</span>
+                                </div>
+                                <div class="flex justify-between text-xs font-semibold text-slate-600">
+                                    <span>Estimated Distance:</span>
+                                    <span class="text-slate-800 font-mono" id="costDistance">0.0 km</span>
+                                </div>
+                                <hr class="border-slate-300 my-1">
+                                <div class="flex justify-between items-center text-xs font-bold text-slate-700">
+                                    <span class="uppercase tracking-wider text-[10px]">Total Service Cost:</span>
+                                    <span class="text-emerald-800 font-mono text-sm font-black" id="costTotal">Rs. 0.00</span>
+                                </div>
+                            </div>
+
+                            <div class="flex gap-2">
+                                <button onclick="findNearestGarage()" class="flex-1 py-3 border-2 border-[#065f46] bg-[#e0f2fe] hover:bg-[#d0eafc] text-emerald-800 font-bold rounded-xl transition-all flex items-center justify-center gap-2 uppercase tracking-widest text-[10px]">
+                                    <i class="fas fa-location-crosshairs"></i> Locate Closest
+                                </button>
+                                <button id="dispatchBtn" onclick="dispatchHelper()" class="flex-1 py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2 uppercase tracking-widest text-[10px] shadow">
+                                    <i class="fas fa-truck-arrow-right"></i> Book Mechanic
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live Tracking Simulation Window (Hidden until booking) -->
+                    <div class="glass p-6 hidden flex-col gap-4" id="tracking-panel">
+                        <div class="flex justify-between items-center border-b border-gray-200 pb-3">
+                            <div class="flex items-center gap-2">
+                                <span class="relative flex h-2 w-2">
+                                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                    <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                                </span>
+                                <span class="text-xs font-bold text-slate-800" id="trackerStatus">Helper Dispatched</span>
+                            </div>
+                            <div class="text-right">
+                                <span class="block text-[8px] text-slate-500 font-bold uppercase leading-none">ETA</span>
+                                <span class="text-sm font-black text-emerald-700 font-mono" id="trackerEta">-- mins</span>
+                            </div>
+                        </div>
+
+                        <!-- Mechanic Card -->
+                        <div class="p-3 bg-white/60 border border-slate-300 rounded-xl flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-full bg-slate-900 border border-slate-700 flex items-center justify-center text-primary text-base font-bold shrink-0">
+                                <i class="fas fa-user-ninja"></i>
+                            </div>
+                            <div class="flex-1">
+                                <h4 class="font-extrabold text-xs text-slate-800" id="trMechName">Alex Perera</h4>
+                                <p class="text-[10px] text-slate-500" id="trGarageName">Colombo Express Towing</p>
+                                <p class="text-[9px] text-emerald-700 font-bold"><i class="fas fa-star text-yellow-500 mr-0.5"></i> 4.9 (Safe Partner)</p>
+                            </div>
+                            <div class="flex gap-1.5">
+                                <button onclick="simulateCall()" class="w-8 h-8 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-300 flex items-center justify-center text-xs shadow-sm"><i class="fas fa-phone"></i></button>
+                                <button onclick="cancelBooking()" class="w-8 h-8 rounded-full bg-red-100 hover:bg-red-200 text-red-700 border border-red-300 flex items-center justify-center text-xs shadow-sm"><i class="fas fa-xmark"></i></button>
+                            </div>
+                        </div>
+
+                        <!-- Chat Area -->
+                        <div class="flex flex-col border border-slate-300 rounded-xl bg-slate-950/5">
+                            <div class="bg-[#d0eafc]/50 p-2 text-[9px] font-bold text-slate-700 uppercase tracking-wider border-b border-slate-300 flex justify-between items-center">
+                                <span>Secure Chat</span>
+                                <span class="h-1.5 w-1.5 bg-emerald-500 rounded-full"></span>
+                            </div>
+                            <div id="chatMessages" class="h-44 overflow-y-auto p-4 flex flex-col gap-2.5 text-xs font-semibold custom-scrollbar">
+                                <div class="self-start bg-sky-100 border border-sky-200 rounded-lg p-2 max-w-[85%] text-slate-800">
+                                    Hello! I'm prepping my tools now. Please make sure you are in a safe zone.
+                                    <span class="block text-[8px] text-slate-400 mt-1">Just now</span>
+                                </div>
+                            </div>
+                            <div class="flex p-2 gap-2 border-t border-slate-300 bg-white/70">
+                                <input type="text" id="chatInput" placeholder="Type messages to mechanic..." class="flex-1 px-3 py-1.5 text-xs font-semibold border border-gray-300 rounded-lg focus:outline-none focus:border-emerald-600 bg-white text-slate-900">
+                                <button onclick="sendChatMessage()" class="w-8 h-8 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center text-xs shadow-sm"><i class="fas fa-paper-plane"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Leaflet map container -->
+                <div class="lg:col-span-7">
+                    <div class="glass overflow-hidden p-1 relative h-[600px]" data-aos="fade-up">
+                        <div id="map" class="w-full h-full rounded-xl relative z-10 absolute inset-0"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Service finished review modal -->
+        <div id="reviewModal" class="fixed inset-0 z-[2000] bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4">
+            <div class="glass max-w-sm w-full p-6 text-slate-900 flex flex-col gap-4">
+                <div class="w-12 h-12 bg-emerald-100 rounded-full flex items-center justify-center text-emerald-600 text-2xl mx-auto shadow-sm">
+                    <i class="fas fa-check-double"></i>
+                </div>
+                <h3 class="text-center font-black text-lg text-slate-900">Service Complete!</h3>
+                <p class="text-center text-xs text-slate-600">The mechanic has resolved your vehicle breakdown issue successfully.</p>
+                
+                <div class="p-4 bg-sky-100/80 border border-slate-300 rounded-xl">
+                    <h5 class="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Payment Details</h5>
+                    <div class="flex justify-between text-xs font-semibold text-slate-600 mb-1">
+                        <span id="receiptDesc">Mechanic (Flat Tire)</span>
+                        <span id="receiptTotal" class="font-mono text-slate-900 font-bold">Rs. 0.00</span>
+                    </div>
+                    <div class="flex justify-between text-xs font-bold text-emerald-800 border-t border-slate-300 pt-1.5 mt-1">
+                        <span>Paid via:</span>
+                        <span>Cash/UPI Secure</span>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-widest text-center">Rate Mechanic Partner</label>
+                    <div class="flex justify-center gap-2">
+                        <i onclick="rateStars(1)" class="fas fa-star text-lg cursor-pointer text-slate-300 star-btn" data-val="1"></i>
+                        <i onclick="rateStars(2)" class="fas fa-star text-lg cursor-pointer text-slate-300 star-btn" data-val="2"></i>
+                        <i onclick="rateStars(3)" class="fas fa-star text-lg cursor-pointer text-slate-300 star-btn" data-val="3"></i>
+                        <i onclick="rateStars(4)" class="fas fa-star text-lg cursor-pointer text-slate-300 star-btn" data-val="4"></i>
+                        <i onclick="rateStars(5)" class="fas fa-star text-lg cursor-pointer text-slate-300 star-btn" data-val="5"></i>
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="block text-[10px] font-bold text-slate-700 uppercase tracking-widest">Share Review (Optional)</label>
+                    <textarea id="reviewText" rows="2" placeholder="Write feedback comments..." class="w-full bg-[#e0f2fe]/60 border border-slate-400 focus:outline-none focus:border-emerald-600 rounded-lg p-2 text-xs font-semibold text-slate-900"></textarea>
+                </div>
+
+                <button onclick="submitReview()" class="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl transition-all uppercase tracking-widest text-xs shadow-md">
+                    Submit Feedback & Finish
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-950 border-t border-white/5 py-16 px-4 sm:px-6 lg:px-8 text-white/60 text-xs font-medium">
+        <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-10 border-b border-white/5 pb-12 text-left">
+            <!-- Brand Section -->
+            <div class="space-y-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center text-primary overflow-hidden">
+                        <img src="pic/Black and Orange Simple Car Repair Shop Logo (1).png" alt="Automob Logo" class="w-full h-full object-cover">
+                    </div>
+                    <div>
+                        <span class="font-extrabold text-base text-white tracking-wider">Auto<span class="text-primary font-light">mob</span></span>
+                        <p class="text-[0.55rem] text-white/40 uppercase tracking-widest leading-none">Roadside Assistance</p>
+                    </div>
+                </div>
+                <p class="leading-relaxed text-white/40 text-[11px]">
+                    Sri Lanka's peer-to-peer roadside recovery platform. Connecting stranded drivers with nearest garages, towing trucks, and mechanics instantly in real-time.
+                </p>
+            </div>
+
+            <!-- Emergency Numbers -->
+            <div class="space-y-4">
+                <h4 class="text-white font-extrabold uppercase tracking-widest text-[10px]"><i class="fas fa-triangle-exclamation text-red-500 mr-1.5"></i> Emergency hotlines</h4>
+                <ul class="space-y-2.5 text-white/50 text-[11px]">
+                    <li><span class="text-white/30 font-bold block uppercase text-[8px] tracking-wider leading-none mb-1">Ambulance & Medical</span> <a href="tel:1990" class="hover:text-red-400 font-mono font-bold text-sm"><i class="fas fa-phone mr-1"></i> 1990 Suwa Seriya</a></li>
+                    <li><span class="text-white/30 font-bold block uppercase text-[8px] tracking-wider leading-none mb-1">Police Emergency</span> <a href="tel:119" class="hover:text-red-400 font-mono font-bold text-sm"><i class="fas fa-phone mr-1"></i> 119 Hotline</a></li>
+                    <li><span class="text-white/30 font-bold block uppercase text-[8px] tracking-wider leading-none mb-1">Disaster Management</span> <a href="tel:117" class="hover:text-red-400 font-mono font-bold text-sm"><i class="fas fa-phone mr-1"></i> 117 Hotline</a></li>
+                </ul>
+            </div>
+
+            <!-- Platform Quick Links -->
+            <div class="space-y-4">
+                <h4 class="text-white font-extrabold uppercase tracking-widest text-[10px]"><i class="fas fa-compass text-primary mr-1.5"></i> Platform Map Links</h4>
+                <ul class="space-y-2.5 text-[11px]">
+                    <li><a href="#hero-section" class="hover:text-white transition-colors"><i class="fas fa-angle-right mr-1.5"></i> Home Dashboard</a></li>
+                    <li><a href="#sos-section" class="hover:text-white transition-colors text-red-400"><i class="fas fa-angle-right mr-1.5"></i> SOS Emergency Dispatch</a></li>
+                    <li><a href="#garage-register-portal" class="hover:text-white transition-colors"><i class="fas fa-angle-right mr-1.5"></i> Register a Garage</a></li>
+                    <li><a href="#customer-register-portal" class="hover:text-white transition-colors"><i class="fas fa-angle-right mr-1.5"></i> Customer Driver Signup</a></li>
+                </ul>
+            </div>
+
+            <!-- Contact & Help -->
+            <div class="space-y-4">
+                <h4 class="text-white font-extrabold uppercase tracking-widest text-[10px]"><i class="fas fa-circle-question text-emerald-500 mr-1.5"></i> Support Contact</h4>
+                <p class="text-white/40 leading-relaxed text-[11px]">
+                    For corporate partnerships, fleet assistance, or help with partner registration:
+                </p>
+                <ul class="space-y-2 text-[11px]">
+                    <li class="flex items-center gap-2"><i class="fas fa-envelope text-primary"></i> <a href="mailto:support@automob.lk" class="hover:text-white">support@automob.lk</a></li>
+                    <li class="flex items-center gap-2"><i class="fas fa-location-dot text-primary"></i> <span>Colombo, Sri Lanka</span></li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6 pt-8 text-center md:text-left text-[11px] text-white/30">
+            <p>&copy; 2026 Automob. All rights reserved. Peer-to-Peer Roadside Rescue Directory Network.</p>
+            <div class="flex gap-6">
+                <a href="#" class="hover:text-white transition-colors">Privacy Policy</a>
+                <a href="#" class="hover:text-white transition-colors">Terms of Service</a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Interactive Javascript Logic (Dexie, Leaflet, Booking, Chat Simulators) -->
+    <script>
+        // --- Dexie Database Setup ---
+        const db = new Dexie("AutomobDB");
+        db.version(1).stores({
+            garages: "++id, garName, garOwner, garPhone, garRate, specs, lat, lng",
+            drivers: "++id, drvName, drvPhone, drvEmail, drvPassword, drvVehicle, drvPlate"
+        });
+
+        // --- Mock Seeding (Colombo Surroundings) ---
+        const DEFAULT_GARAGES = [
+            {
+                garName: "Colombo Express Garage",
+                garOwner: "Nimal Perera",
+                garPhone: "0112345678",
+                garRate: 1500,
+                specs: ["Tires", "Repairs"],
+                lat: 6.9271,
+                lng: 79.8612
+            },
+            {
+                garName: "Dematagoda Towing Center",
+                garOwner: "Saman Kumara",
+                garPhone: "0112349988",
+                garRate: 2500,
+                specs: ["Towing"],
+                lat: 6.9360,
+                lng: 79.8780
+            },
+            {
+                garName: "Negombo Highway Mechanics",
+                garOwner: "Kamal Silva",
+                garPhone: "0771239988",
+                garRate: 1800,
+                specs: ["Tires", "Towing", "Repairs"],
+                lat: 7.2008,
+                lng: 79.8437
+            },
+            {
+                garName: "Kandy Mountain Recovery",
+                garOwner: "Upul Bandara",
+                garPhone: "0812345678",
+                garRate: 2000,
+                specs: ["Towing", "Repairs"],
+                lat: 7.2906,
+                lng: 80.6337
+            }
+        ];
+
+        async function seedDefaultGarages() {
+            const count = await db.garages.count();
+            if (count === 0) {
+                await db.garages.bulkAdd(DEFAULT_GARAGES);
+                console.log("Database seeded with default Sri Lankan garages.");
+            }
+        }
+
+        // --- App State ---
+        let hostMap, hostMarker;
+        let discoverMap;
+        let discoverMarkers = [];
+        let userLocationMarker;
+        let activeRouteLine;
+        let activeMechanicMarker;
+        let userCoords = { lat: 6.9271, lng: 79.8612 }; // Default to Colombo
+        let trackingInterval;
+        let activeBooking = null;
+        let activeRating = 5;
+
+        // --- Maps Setup ---
+        function initHostMap() {
+            hostMap = L.map("host-map", {
+                zoomControl: true,
+                attributionControl: false
+            }).setView([userCoords.lat, userCoords.lng], 11);
+
+            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                maxZoom: 19
+            }).addTo(hostMap);
+
+            setTimeout(() => {
+                const tilePane = hostMap.getContainer().querySelector(".leaflet-tile-pane");
+                if (tilePane) tilePane.classList.add("blue-map-tiles");
+            }, 100);
+
+            hostMap.on("click", (e) => {
+                const { lat, lng } = e.latlng;
+                document.getElementById("coords").value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+                
+                if (hostMarker) {
+                    hostMarker.setLatLng(e.latlng);
+                } else {
+                    hostMarker = L.marker(e.latlng).addTo(hostMap);
+                }
+            });
+        }
+
+        function initDiscoverMap() {
+            discoverMap = L.map("map", {
+                zoomControl: true,
+                attributionControl: false
+            }).setView([userCoords.lat, userCoords.lng], 12);
+
+            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                maxZoom: 19
+            }).addTo(discoverMap);
+
+            setTimeout(() => {
+                const tilePane = discoverMap.getContainer().querySelector(".leaflet-tile-pane");
+                if (tilePane) tilePane.classList.add("blue-map-tiles");
+            }, 100);
+
+            updateUserLocationMarker();
+        }
+
+        function updateUserLocationMarker() {
+            if (userLocationMarker) {
+                userLocationMarker.setLatLng([userCoords.lat, userCoords.lng]);
+            } else {
+                const customIcon = L.divIcon({
+                    className: "user-gps-marker",
+                    html: '<div class="marker-pulse-blue"></div>',
+                    iconSize: [18, 18],
+                    iconAnchor: [9, 9]
+                });
+
+                userLocationMarker = L.marker([userCoords.lat, userCoords.lng], { icon: customIcon })
+                    .addTo(discoverMap)
+                    .bindPopup("<b>Your Breakdown Location</b><br>Hazards: ON. Safe spot standby.")
+                    .openPopup();
+            }
+        }
+
+        // --- Render Registries ---
+        async function renderGarages() {
+            const garages = await db.garages.toArray();
+            
+            // Update node badge count
+            document.getElementById("garageCount").textContent = `${garages.length} Garages`;
+
+            const tableBody = document.getElementById("garageTableBody");
+            const emptyState = document.getElementById("emptyState");
+            tableBody.innerHTML = "";
+
+            if (garages.length === 0) {
+                emptyState.classList.remove("hidden");
+                emptyState.classList.add("flex");
+            } else {
+                emptyState.classList.remove("flex");
+                emptyState.classList.add("hidden");
+
+                garages.forEach(g => {
+                    const specsHtml = g.specs.map(s => `
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            ${s}
+                        </span>
+                    `).join(" ");
+
+                    const tr = document.createElement("tr");
+                    tr.className = "hover:bg-slate-800/10 transition-colors";
+                    tr.innerHTML = `
+                        <td class="p-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-600">
+                                    <i class="fas fa-car-tunnel"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-extrabold text-slate-800">${escapeHtml(g.garName)}</h4>
+                                    <p class="text-[10px] text-slate-500 font-mono">Coords: ${g.lat.toFixed(4)}, ${g.lng.toFixed(4)}</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="p-4">${specsHtml}</td>
+                        <td class="p-4">
+                            <div class="font-black text-slate-800 text-xs">Rs. ${g.garRate.toLocaleString()}</div>
+                            <span class="text-[9px] text-emerald-600 font-bold"><i class="fas fa-check mr-0.5"></i> Verified Partner</span>
+                        </td>
+                        <td class="p-4">
+                            <button onclick="selectGarageInForm(${g.id})" class="text-xs px-3 py-1.5 rounded-lg bg-white/20 border border-slate-300 hover:bg-white text-slate-800 font-bold transition-all shadow-sm">
+                                <i class="fas fa-truck-pickup mr-1"></i> Request
+                            </button>
+                        </td>
+                    `;
+                    tableBody.appendChild(tr);
+                });
+            }
+
+            // Render Map Markers
+            discoverMarkers.forEach(m => discoverMap.removeLayer(m));
+            discoverMarkers = [];
+
+            garages.forEach(g => {
+                const isTowingOnly = g.specs.includes("Towing") && g.specs.length === 1;
+                const markerHtml = `
+                    <div class="relative flex items-center justify-center">
+                        <div class="w-7 h-7 rounded-full border-2 ${isTowingOnly ? 'bg-slate-900 border-amber-500 text-amber-500' : 'bg-slate-900 border-emerald-600 text-emerald-600'} flex items-center justify-center shadow-lg relative z-20">
+                            <i class="fas ${isTowingOnly ? 'fa-truck' : 'fa-wrench'} text-xs"></i>
+                        </div>
+                    </div>
+                `;
+
+                const customIcon = L.divIcon({
+                    className: "custom-marker",
+                    html: markerHtml,
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 14]
+                });
+
+                const specsText = g.specs.join(", ");
+                const popupContent = `
+                    <div style="font-family: 'Outfit', sans-serif; min-width: 180px; color:#1e293b;">
+                        <h3 style="margin: 0 0 4px 0; font-size: 13px; font-weight: 800; color: #065f46;">${escapeHtml(g.garName)}</h3>
+                        <p style="margin: 0 0 6px 0; font-size: 9px; color: #64748b;">Specialties: ${specsText}</p>
+                        
+                        <div style="background: rgba(224,242,254,0.6); padding: 8px; border-radius: 6px; border: 1px solid #bae6fd; margin-bottom: 8px;">
+                            <div style="display:flex; justify-content:space-between; font-size: 10px; margin-bottom: 2px;">
+                                <span style="color:#475569;">Dispatch Call:</span>
+                                <span style="font-weight:700; color:#0369a1;">${g.garPhone}</span>
+                            </div>
+                            <div style="display:flex; justify-content:space-between; font-size: 10px;">
+                                <span style="color:#475569;">Base Rate:</span>
+                                <span style="font-weight:800; color:#15803d;">Rs. ${g.garRate}</span>
+                            </div>
+                        </div>
+                        
+                        <button onclick="selectGarageInForm(${g.id})" style="width:100%; border:none; background:#00a4b4; color:#fff; font-weight:700; padding: 6px 0; border-radius: 4px; font-size: 11px; cursor:pointer;">
+                            <i class="fas fa-truck-pickup" style="margin-right:4px;"></i> Select Garage
+                        </button>
+                    </div>
+                `;
+
+                const marker = L.marker([g.lat, g.lng], { icon: customIcon })
+                    .addTo(discoverMap)
+                    .bindPopup(popupContent);
+                
+                marker.garageId = g.id;
+                discoverMarkers.push(marker);
+            });
+
+            // Update Booking panel dropdown select options
+            const select = document.getElementById("assignedGarage");
+            const activeVal = select.value;
+            select.innerHTML = '<option value="">-- Select Garage --</option>';
+
+            garages.forEach(g => {
+                const opt = document.createElement("option");
+                opt.value = g.id;
+                opt.textContent = `${g.garName} (Rs. ${g.garRate})`;
+                select.appendChild(opt);
+            });
+
+            if (activeVal && garages.some(g => g.id == activeVal)) {
+                select.value = activeVal;
+                calculateUpfrontCharge();
+            }
+        }
+
+        // --- Driver Submit ---
+        document.getElementById("driverForm").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const drvName = document.getElementById("drvName").value.trim();
+            const drvPhone = document.getElementById("drvPhone").value.trim();
+            const drvEmail = document.getElementById("drvEmail").value.trim();
+            const drvPassword = document.getElementById("drvPassword").value;
+            const drvVehicle = document.getElementById("drvVehicle").value.trim() || "Honda Fit";
+            const drvPlate = document.getElementById("drvPlate").value.trim() || "N/A";
+
+            const count = await db.drivers.where("drvEmail").equals(drvEmail).count();
+            if (count > 0) {
+                alert("This email address is already registered.");
+                return;
+            }
+
+            const newDrv = { drvName, drvPhone, drvEmail, drvPassword, drvVehicle, drvPlate };
+            await db.drivers.add(newDrv);
+
+            alert("Driver account successfully registered!");
+            document.getElementById("driverForm").reset();
+
+            // Auto log in
+            loginUser(drvName, "driver");
+        });
+
+        // --- Garage Submit ---
+        document.getElementById("garageForm").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const garName = document.getElementById("garName").value.trim();
+            const garOwner = document.getElementById("garOwner").value.trim();
+            const garPhone = document.getElementById("garPhone").value.trim();
+            const garRate = parseFloat(document.getElementById("garRate").value);
+            const coordsVal = document.getElementById("coords").value;
+
+            if (!coordsVal) {
+                alert("Please pin your workshop location on the Coordinates Map first.");
+                return;
+            }
+
+            const parts = coordsVal.split(",");
+            const lat = parseFloat(parts[0].trim());
+            const lng = parseFloat(parts[1].trim());
+
+            const specs = [];
+            if (document.getElementById("specTires").checked) specs.push("Tires");
+            if (document.getElementById("specTowing").checked) specs.push("Towing");
+            if (document.getElementById("specEngine").checked) specs.push("Repairs");
+
+            if (specs.length === 0) {
+                alert("Please select at least one capability offered.");
+                return;
+            }
+
+            const newGar = { garName, garOwner, garPhone, garRate, specs, lat, lng };
+            await db.garages.add(newGar);
+
+            alert("Garage workshop verified & added to public directory successfully!");
+            document.getElementById("garageForm").reset();
+            document.getElementById("coords").value = "";
+            if (hostMarker) {
+                hostMap.removeLayer(hostMarker);
+                hostMarker = null;
+            }
+
+            renderGarages();
+        });
+
+        // --- Reset / Seed Registry ---
+        async function clearRegistryDB() {
+            if (confirm("Are you sure you want to clear the garage registry?")) {
+                await db.garages.clear();
+                await renderGarages();
+            }
+        }
+
+        // --- User Session ---
+        function loginUser(name, role) {
+            document.getElementById("userBanner").classList.remove("hidden");
+            document.getElementById("userBanner").classList.add("flex");
+            document.getElementById("activeUserName").textContent = `${name} (${role === 'driver' ? 'Driver' : 'Garage'})`;
+        }
+
+        function logout() {
+            document.getElementById("userBanner").classList.add("hidden");
+            document.getElementById("userBanner").classList.remove("flex");
+            document.getElementById("activeUserName").textContent = "Guest";
+        }
+
+        // --- SOS Coordinates Dispatch ---
+        function shareSOSLocation() {
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    userCoords.lat = pos.coords.latitude;
+                    userCoords.lng = pos.coords.longitude;
+                    updateUserLocationMarker();
+                    discoverMap.setView([userCoords.lat, userCoords.lng], 14);
+                    
+                    document.getElementById("sosCoordsText").textContent = `Lat: ${userCoords.lat.toFixed(6)}, Lng: ${userCoords.lng.toFixed(6)}`;
+                    document.getElementById("sosGpsBox").classList.remove("hidden");
+                    alert("SOS Location successfully sent to roadside emergency dispatch networks!");
+                    
+                    document.getElementById("discover-section").scrollIntoView({ behavior: "smooth" });
+                },
+                (err) => {
+                    // Fallback simulated success (keeps it reliable in spotty wilderness mock)
+                    document.getElementById("sosCoordsText").textContent = `Lat: ${userCoords.lat.toFixed(6)}, Lng: ${userCoords.lng.toFixed(6)} (Simulated Coordinates)`;
+                    document.getElementById("sosGpsBox").classList.remove("hidden");
+                    alert("SOS Location sent! (GPS permission blocked, dispatching simulated coordinates)");
+                    
+                    document.getElementById("discover-section").scrollIntoView({ behavior: "smooth" });
+                }
+            );
+        }
+
+        // --- Request Selection helper ---
+        async function selectGarageInForm(id) {
+            const select = document.getElementById("assignedGarage");
+            select.value = id;
+            await calculateUpfrontCharge();
+            document.getElementById("discover-section").scrollIntoView({ behavior: "smooth" });
+        }
+
+        // --- Cost Estimator Calculator ---
+        async function calculateUpfrontCharge() {
+            const select = document.getElementById("assignedGarage");
+            const val = select.value;
+            const issueSelect = document.getElementById("vehicleIssue");
+            
+            if (!val) {
+                document.getElementById("costCard").classList.add("opacity-50");
+                document.getElementById("costTotal").textContent = "Rs. 0.00";
+                return;
+            }
+
+            document.getElementById("costCard").classList.remove("opacity-50");
+            const g = await db.garages.get(parseInt(val));
+            if (g) {
+                const multiplier = parseFloat(issueSelect.options[issueSelect.selectedIndex].getAttribute("data-multiplier")) || 1.0;
+                
+                // Calculate distance
+                const dist = Math.sqrt(Math.pow(g.lat - userCoords.lat, 2) + Math.pow(g.lng - userCoords.lng, 2)) * 111.0; // km
+                const distanceFee = dist * 250.0; // Rs. 250 per km
+                const baseCharge = g.garRate;
+                const issueFee = (multiplier - 1.0) * baseCharge;
+                const total = baseCharge + issueFee + distanceFee;
+
+                document.getElementById("costBase").textContent = `Rs. ${baseCharge.toLocaleString()}`;
+                document.getElementById("costIssue").textContent = `Rs. ${issueFee.toLocaleString()}`;
+                document.getElementById("costDistance").textContent = `${dist.toFixed(1)} km`;
+                document.getElementById("costTotal").textContent = `Rs. ${total.toLocaleString(undefined, {maximumFractionDigits: 0})}`;
+            }
+        }
+
+        // --- Booking / Dispatch Simulation ---
+        async function dispatchHelper() {
+            const select = document.getElementById("assignedGarage");
+            const val = select.value;
+            if (!val) {
+                alert("Please select a garage workshop first.");
+                return;
+            }
+
+            const g = await db.garages.get(parseInt(val));
+            const issueSelect = document.getElementById("vehicleIssue");
+            const issueText = issueSelect.options[issueSelect.selectedIndex].textContent;
+            const priceText = document.getElementById("costTotal").textContent;
+
+            // Toggle panels
+            document.getElementById("booking-panel").classList.add("hidden");
+            document.getElementById("tracking-panel").classList.remove("hidden");
+            document.getElementById("tracking-panel").classList.add("flex");
+
+            // Setup responder details
+            document.getElementById("trMechName").textContent = g.garOwner;
+            document.getElementById("trGarageName").textContent = g.garName;
+            document.getElementById("trackerStatus").textContent = "Helper Dispatched";
+            document.getElementById("trackerEta").textContent = "12 mins";
+
+            activeBooking = {
+                garage: g,
+                issue: issueText,
+                price: priceText,
+                progress: 0
+            };
+
+            // Start route polyline and marker travel
+            const startLat = g.lat;
+            const startLng = g.lng;
+            const destLat = userCoords.lat;
+            const destLng = userCoords.lng;
+
+            // Marker for traveling mechanic
+            const isTowingOnly = g.specs.includes("Towing") && g.specs.length === 1;
+            const mechIconHtml = `
+                <div class="relative flex items-center justify-center">
+                    <span class="absolute inline-flex h-8 w-8 rounded-full bg-blue-400/30 animate-ping-slow"></span>
+                    <div class="w-7 h-7 rounded-full border-2 border-blue-500 bg-slate-900 text-blue-400 flex items-center justify-center shadow-lg relative z-20">
+                        <i class="fas ${isTowingOnly ? 'fa-truck' : 'fa-wrench'} text-xs"></i>
+                    </div>
+                </div>
+            `;
+            const customIcon = L.divIcon({
+                className: "mech-travel-marker",
+                html: mechIconHtml,
+                iconSize: [28, 28],
+                iconAnchor: [14, 14]
+            });
+
+            activeMechanicMarker = L.marker([startLat, startLng], { icon: customIcon }).addTo(discoverMap);
+
+            // Draw polyline route
+            const waypoints = [
+                [startLat, startLng],
+                [startLat + (destLat - startLat) * 0.4, startLng + (destLng - startLng) * 0.2],
+                [startLat + (destLat - startLat) * 0.75, startLng + (destLng - startLng) * 0.9],
+                [destLat, destLng]
+            ];
+            activeRouteLine = L.polyline(waypoints, {
+                color: "#3b82f6",
+                weight: 4,
+                opacity: 0.85,
+                dashArray: "6, 6"
+            }).addTo(discoverMap);
+
+            // Fit map
+            const bounds = L.latLngBounds([startLat, startLng], [destLat, destLng]);
+            discoverMap.fitBounds(bounds, { padding: [50, 50] });
+
+            // Reset chat
+            const chatMessages = document.getElementById("chatMessages");
+            chatMessages.innerHTML = `
+                <div class="self-start bg-sky-100 border border-sky-200 rounded-lg p-2 max-w-[85%] text-slate-800">
+                    Hello! I'm prepping my tools and vehicle. I will be heading your way in a minute.
+                    <span class="block text-[8px] text-slate-400 mt-1">Just now</span>
+                </div>
+            `;
+
+            // Start interval loop
+            let steps = 0;
+            const totalSteps = 15;
+            
+            trackingInterval = setInterval(() => {
+                steps += 1;
+                activeBooking.progress = steps / totalSteps;
+
+                // Interpolated position
+                const currentCoord = interpolatePath(waypoints, activeBooking.progress);
+                activeMechanicMarker.setLatLng(currentCoord);
+
+                const currentEta = Math.max(1, Math.round((1 - activeBooking.progress) * 12));
+                document.getElementById("trackerEta").textContent = `${currentEta} mins`;
+                document.getElementById("trackerStatus").textContent = `Helper is ${currentEta} mins away`;
+
+                if (steps === 3) {
+                    injectSimulatedMessage("I've hit the main route. I should arrive in about 9 minutes.");
+                } else if (steps === 8) {
+                    injectSimulatedMessage("Traffic is a bit busy but I am moving smoothly. Hold on.");
+                } else if (steps === 13) {
+                    injectSimulatedMessage("Almost there! I can see the area. Spotting for your hazards.");
+                }
+
+                if (steps >= totalSteps) {
+                    clearInterval(trackingInterval);
+                    trackingInterval = null;
+
+                    document.getElementById("trackerEta").textContent = "Arrived";
+                    document.getElementById("trackerStatus").textContent = "Mechanic has arrived!";
+                    injectSimulatedMessage("I have arrived! Parking safely behind your car.");
+
+                    // Show review modal in 3.5 seconds
+                    setTimeout(() => {
+                        triggerReviewDialog();
+                    }, 3500);
+                }
+            }, 2500);
+        }
+
+        function cancelBooking() {
+            if (trackingInterval) clearInterval(trackingInterval);
+            trackingInterval = null;
+
+            if (activeMechanicMarker) discoverMap.removeLayer(activeMechanicMarker);
+            if (activeRouteLine) discoverMap.removeLayer(activeRouteLine);
+
+            activeMechanicMarker = null;
+            activeRouteLine = null;
+            activeBooking = null;
+
+            document.getElementById("booking-panel").classList.remove("hidden");
+            document.getElementById("tracking-panel").classList.add("hidden");
+            document.getElementById("tracking-panel").classList.remove("flex");
+
+            alert("Assistance request has been canceled successfully.");
+            updateUserLocationMarker();
+            discoverMap.setView([userCoords.lat, userCoords.lng], 12);
+        }
+
+        // Interpolation
+        function interpolatePath(points, ratio) {
+            if (ratio <= 0) return points[0];
+            if (ratio >= 1) return points[points.length - 1];
+
+            const count = points.length - 1;
+            const segmentRatio = 1 / count;
+            
+            const index = Math.floor(ratio / segmentRatio);
+            const progress = (ratio % segmentRatio) / segmentRatio;
+
+            const start = points[index];
+            const end = points[index + 1];
+
+            const lat = start[0] + (end[0] - start[0]) * progress;
+            const lng = start[1] + (end[1] - start[1]) * progress;
+
+            return [lat, lng];
+        }
+
+        // --- Chat Mechanics ---
+        function sendChatMessage() {
+            const input = document.getElementById("chatInput");
+            const text = input.value.trim();
+            if (!text) return;
+
+            input.value = "";
+
+            const chatMessages = document.getElementById("chatMessages");
+            const bubble = document.createElement("div");
+            bubble.className = "self-end bg-slate-900 border border-slate-800 rounded-lg p-2 max-w-[85%] text-white";
+            bubble.innerHTML = `${escapeHtml(text)} <span class="block text-[8px] text-slate-400 mt-1">Just now</span>`;
+            chatMessages.appendChild(bubble);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            // Simulated response
+            setTimeout(() => {
+                const replies = [
+                    "Copy that, focus on safety first.",
+                    "Understood. I am on it.",
+                    "Got your text. Traffic is clear now.",
+                    "Thanks for the update. Almost there."
+                ];
+                const reply = replies[Math.floor(Math.random() * replies.length)];
+                injectSimulatedMessage(reply);
+            }, 1500);
+        }
+
+        function injectSimulatedMessage(msg) {
+            const chatMessages = document.getElementById("chatMessages");
+            const bubble = document.createElement("div");
+            bubble.className = "self-start bg-sky-100 border border-sky-200 rounded-lg p-2 max-w-[85%] text-slate-800";
+            bubble.innerHTML = `${escapeHtml(msg)} <span class="block text-[8px] text-slate-400 mt-1">Just now</span>`;
+            chatMessages.appendChild(bubble);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function simulateCall() {
+            const name = activeBooking ? activeBooking.garage.garOwner : "Rescue Dispatcher";
+            const callBox = document.createElement("div");
+            callBox.className = "fixed inset-0 z-[3000] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4";
+            callBox.innerHTML = `
+                <div class="glass max-w-xs w-full p-8 text-center text-slate-900 flex flex-col gap-5">
+                    <div class="w-16 h-16 rounded-full bg-sky-100 border-2 border-emerald-600 flex items-center justify-center text-emerald-800 text-2xl mx-auto animate-pulse">
+                        <i class="fas fa-phone-volume"></i>
+                    </div>
+                    <div>
+                        <h4 class="font-extrabold text-base text-slate-900">Calling ${name}...</h4>
+                        <p id="callStatus" class="text-xs text-slate-600 mt-1">Connecting secure line...</p>
+                    </div>
+                    <button id="hangupBtn" class="w-full py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl transition-all uppercase tracking-widest text-xs">
+                        Hang Up
+                    </button>
+                </div>
+            `;
+            document.body.appendChild(callBox);
+
+            let timer = setTimeout(() => {
+                document.getElementById("callStatus").textContent = "Connected (00:02)";
+                document.getElementById("callStatus").style.color = "#047857";
+            }, 2500);
+
+            document.getElementById("hangupBtn").addEventListener("click", () => {
+                clearTimeout(timer);
+                callBox.remove();
+            });
+        }
+
+        // --- Rating & Review Dialogs ---
+        function triggerReviewDialog() {
+            if (!activeBooking) return;
+            
+            document.getElementById("receiptDesc").textContent = activeBooking.issue;
+            document.getElementById("receiptTotal").textContent = activeBooking.price;
+            
+            // Show modal
+            const modal = document.getElementById("reviewModal");
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+
+            // Reset stars
+            rateStars(5);
+            document.getElementById("reviewText").value = "";
+        }
+
+        function rateStars(val) {
+            activeRating = val;
+            const stars = document.querySelectorAll(".star-btn");
+            stars.forEach(s => {
+                const sVal = parseInt(s.getAttribute("data-val"));
+                if (sVal <= val) {
+                    s.classList.remove("text-slate-300");
+                    s.classList.add("text-yellow-500");
+                } else {
+                    s.classList.remove("text-yellow-500");
+                    s.classList.add("text-slate-300");
+                }
+            });
+        }
+
+        function submitReview() {
+            alert(`Review submitted! Thank you for rating ${activeBooking.garage.garOwner} with ${activeRating} stars.`);
+            
+            // Clean up
+            if (activeMechanicMarker) discoverMap.removeLayer(activeMechanicMarker);
+            if (activeRouteLine) discoverMap.removeLayer(activeRouteLine);
+            activeMechanicMarker = null;
+            activeRouteLine = null;
+            activeBooking = null;
+
+            document.getElementById("reviewModal").classList.add("hidden");
+            document.getElementById("reviewModal").classList.remove("flex");
+
+            // Reset booking card
+            document.getElementById("booking-panel").classList.remove("hidden");
+            document.getElementById("tracking-panel").classList.add("hidden");
+            document.getElementById("tracking-panel").classList.remove("flex");
+
+            // Zoom back
+            updateUserLocationMarker();
+            discoverMap.setView([userCoords.lat, userCoords.lng], 12);
+        }
+
+        // --- Helpers ---
+        function escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+        }
+
+        // --- Init Window ---
+        window.addEventListener("load", async () => {
+            initHostMap();
+            initDiscoverMap();
+            await seedDefaultGarages();
+            await renderGarages();
+
+            // Init AOS
+            if (typeof AOS !== 'undefined') {
+                AOS.init({ duration: 800, once: true });
+            }
+
+            // Navbar transparent to solid scroll handler
+            window.addEventListener("scroll", () => {
+                const navbar = document.getElementById("navbar");
+                if (window.scrollY > 80) {
+                    navbar.classList.remove("bg-transparent", "border-transparent");
+                    navbar.classList.add("bg-slate-900/90", "backdrop-blur-md", "border-white/10", "shadow-xl");
+                    navbar.classList.remove("h-20");
+                    navbar.classList.add("h-16");
+                } else {
+                    navbar.classList.add("bg-transparent", "border-transparent");
+                    navbar.classList.remove("bg-slate-900/90", "backdrop-blur-md", "border-white/10", "shadow-xl");
+                    navbar.classList.remove("h-16");
+                    navbar.classList.add("h-20");
+                }
+            });
+        });
+    </script>
+</body>
+
+</html>
